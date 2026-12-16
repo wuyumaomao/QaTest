@@ -33,6 +33,7 @@ describe('AppController (e2e)', () => {
   });
 
   it('authenticates administrator sessions and protects user management', async () => {
+    await request(app.getHttpServer()).get('/api/health').expect(200).expect({ status: 'ok' });
     await request(app.getHttpServer()).post('/api/auth/login')
       .send({ username: 'admin-' + suffix, password: 'wrong-password' }).expect(401);
     await request(app.getHttpServer()).post('/api/auth/login')
@@ -73,6 +74,64 @@ describe('AppController (e2e)', () => {
     await testerAgent.get('/api/auth/me').expect(401);
     await admin.post('/api/auth/logout').expect(204);
     await admin.get('/api/auth/me').expect(401);
+  });
+
+  it.each([
+    { length: 1, password: 'x' },
+    { length: 257, password: 'x'.repeat(257) },
+  ])('creates a tester and accepts login with a $length-character password', async ({ password }) => {
+    const admin = request.agent(app.getHttpServer());
+    await admin.post('/api/auth/login')
+      .send({ username: 'admin-' + suffix, password: 'testing-password-123' }).expect(200);
+
+    const username = 'tester-' + suffix;
+    await admin.post('/api/admin/users').send({ username, password: '' }).expect(400);
+    await admin.post('/api/admin/users').send({ username, password }).expect(201);
+    await request(app.getHttpServer()).post('/api/auth/login').send({ username, password }).expect(200);
+  });
+
+  it('only accepts complete pairs and scores them regardless of selection order', async () => {
+    const db = app.get(PrismaService);
+    const username = 'tester-' + suffix;
+    const password = 'testing-password-123';
+    const tester = await app.get(AuthService).createAccount(username, password, 'TESTER');
+    const bank = await db.questionnaire.create({
+      data: {
+        title: '四选二测试', status: 'PUBLISHED',
+        assignments: { create: { userId: tester.id } },
+        questions: { create: { position: 1, imagePath: 'one.png', correctOption: 'AC' } },
+      },
+      include: { questions: true },
+    });
+    try {
+      const taker = request.agent(app.getHttpServer());
+      const admin = request.agent(app.getHttpServer());
+      await taker.post('/api/auth/login').send({ username, password }).expect(200);
+      await admin.post('/api/auth/login').send({ username: 'admin-' + suffix, password }).expect(200);
+      const path = '/api/questionnaires/' + bank.id;
+      const questionId = bank.questions[0].id;
+      const answerPath = path + '/questions/' + questionId + '/answer';
+      const statisticsPath = '/api/admin/questionnaires/' + bank.id + '/statistics';
+      await taker.put(answerPath).send({ options: ['A', 'A'] }).expect(400);
+      await taker.put(answerPath).send({ options: ['C'] }).expect(200);
+      await taker.get(path).expect(200).expect(({ body }) => {
+        expect(body.questions).toEqual([{ id: questionId, position: 1, requiredChoices: 2 }]);
+        expect(body.draft).toEqual({ [questionId]: 'C' });
+      });
+      await taker.post(path + '/submit').expect(400).expect(({ body }) => expect(body.missing).toEqual([1]));
+      await taker.put(answerPath).send({ options: [] }).expect(200);
+      await taker.get(path).expect(200).expect(({ body }) => expect(body.draft).toEqual({}));
+      await taker.put(answerPath).send({ options: ['C', 'A'] }).expect(200);
+      await taker.post(path + '/submit').expect(200);
+      await admin.get(statisticsPath).expect(200).expect(({ body }) => {
+        expect(body.rows).toEqual([{ position: 1, correct: 1, incorrect: 0 }]);
+      });
+      await taker.put(answerPath).send({ options: ['A', 'B'] }).expect(200);
+      await taker.post(path + '/submit').expect(200);
+      await admin.get(statisticsPath).expect(200).expect(({ body }) => {
+        expect(body.rows).toEqual([{ position: 1, correct: 0, incorrect: 1 }]);
+      });
+    } finally { await db.questionnaire.delete({ where: { id: bank.id } }); }
   });
 
   afterEach(async () => {

@@ -5,6 +5,7 @@ import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promise
 import { extname, join, resolve } from 'node:path';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { readArchive } from './archive.js';
+import { correctOption } from './manifest.js';
 import { buildStatisticsReport, type QuestionnaireStatistics, type QuestionCounts } from './statistics-report.js';
 
 @Injectable()
@@ -44,7 +45,7 @@ export class QuestionnairesService implements OnModuleInit {
       }
       const questions: Prisma.QuestionCreateWithoutQuestionnaireInput[] = [];
       for (const [index, item] of archive.manifest.questions.entries()) {
-        questions.push({ position: index + 1, imagePath: filenames.get(item.image)!, correctOption: item.answer });
+        questions.push({ position: index + 1, imagePath: filenames.get(item.image)!, correctOption: correctOption(item.answer) });
       }
       return await this.db.$transaction(async tx => {
         const result = await tx.questionnaire.create({ data: {
@@ -111,11 +112,16 @@ export class QuestionnairesService implements OnModuleInit {
     const result = await this.db.assignment.findFirst({
       where: { userId, questionnaireId: id, questionnaire: { status: 'PUBLISHED' } },
       select: { draftAnswers: { select: { questionId: true, selectedOption: true } }, questionnaire: { select: { id: true, title: true,
-        questions: { select: { id: true, position: true }, orderBy: { position: 'asc' } },
+        questions: { select: { id: true, position: true, correctOption: true }, orderBy: { position: 'asc' } },
       } } },
     });
     if (!result) throw new NotFoundException('问卷不可作答');
-    return { ...result.questionnaire, draft: Object.fromEntries(result.draftAnswers.map(answer => [answer.questionId, answer.selectedOption])) };
+    const { questions, ...questionnaire } = result.questionnaire;
+    return {
+      ...questionnaire,
+      questions: questions.map(({ id, position, correctOption }) => ({ id, position, requiredChoices: correctOption.length })),
+      draft: Object.fromEntries(result.draftAnswers.map(answer => [answer.questionId, answer.selectedOption])),
+    };
   }
 
   async image(id: string, questionId: string, userId: string) {
@@ -140,10 +146,18 @@ export class QuestionnairesService implements OnModuleInit {
     });
   }
 
-  saveAnswer(id: string, userId: string, questionId: string, option: Option) {
+  saveAnswer(id: string, userId: string, questionId: string, option: Option | null) {
     return this.withOpen(id, userId, async tx => {
-      if (!await tx.question.findFirst({ where: { id: questionId, questionnaireId: id }, select: { id: true } })) {
+      const question = await tx.question.findFirst({ where: { id: questionId, questionnaireId: id }, select: { correctOption: true } });
+      if (!question) {
         throw new NotFoundException('题目不存在');
+      }
+      if (option && option.length > question.correctOption.length) {
+        throw new BadRequestException('所选选项数量超过本题要求');
+      }
+      if (!option) {
+        await tx.draftAnswer.deleteMany({ where: { userId, questionId, questionnaireId: id } });
+        return { saved: true };
       }
       await tx.draftAnswer.upsert({
         where: { userId_questionId: { userId, questionId } },
@@ -156,10 +170,10 @@ export class QuestionnairesService implements OnModuleInit {
 
   submit(id: string, userId: string) {
     return this.withOpen(id, userId, async tx => {
-      const questions = await tx.question.findMany({ where: { questionnaireId: id }, orderBy: { position: 'asc' }, select: { id: true, position: true } });
+      const questions = await tx.question.findMany({ where: { questionnaireId: id }, orderBy: { position: 'asc' }, select: { id: true, position: true, correctOption: true } });
       const answers = await tx.draftAnswer.findMany({ where: { userId, questionnaireId: id }, select: { questionId: true, selectedOption: true } });
       const selections = Object.fromEntries(answers.map(answer => [answer.questionId, answer.selectedOption]));
-      const missing = questions.filter(question => !selections[question.id]).map(question => question.position);
+      const missing = questions.filter(question => selections[question.id]?.length !== question.correctOption.length).map(question => question.position);
       if (!questions.length || missing.length) throw new BadRequestException({ message: '请完成全部题目后提交', missing });
       const submittedAt = new Date();
       const submission = await tx.submission.upsert({

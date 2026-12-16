@@ -1,13 +1,13 @@
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { z } from 'zod';
+import { distinctOptions, optionSchema, selectionCode } from './answers.js';
 
-export const options = ['A', 'B', 'C', 'D'] as const;
 export const imagePath = /^images\/(?:[\p{L}\p{N}_ -]+\/)*[\p{L}\p{N}_. -]+\.(?:png|jpe?g|webp)$/iu;
 const manifestSchema = z.strictObject({
   title: z.string().trim().min(1).max(120),
   questions: z.array(z.strictObject({
     image: z.string().max(240).regex(imagePath).refine(path => !path.split('/').some(part => part === '..' || part === '.'), '图片路径不能包含相对目录'),
-    answer: z.enum(options),
+    answer: z.union([optionSchema, distinctOptions.refine(letters => letters.length === 2)]),
   })).min(1).max(250),
 });
 export type Manifest = z.infer<typeof manifestSchema>;
@@ -31,7 +31,11 @@ export function parseManifest(name: string, content: string): Manifest {
   const parsed = manifestSchema.safeParse(value);
   if (!parsed.success) {
     const field = parsed.error.issues[0]?.path.join('.') || '清单';
-    throw new Error('请检查题库字段 ' + field + '，每题需要包内图片路径和 A、B、C、D 之一作为答案');
+    throw new Error('请检查题库字段 ' + field + '，每题需要包内图片路径和一个选项或两个不同选项作为答案');
   }
   return parsed.data;
+}
+
+export function correctOption(answer: Manifest['questions'][number]['answer']) {
+  return typeof answer === 'string' ? answer : selectionCode(answer);
 }

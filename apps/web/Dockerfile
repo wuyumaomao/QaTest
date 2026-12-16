@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 FROM node:24-bookworm-slim AS build
 WORKDIR /build
-RUN corepack enable && corepack prepare pnpm@12.4.2 --activate
+RUN npm install --global --registry=https://registry.npmmirror.com --allow-scripts=pnpm pnpm@12.4.2
 COPY apps/web/package.json /build/apps/web/package.json
 COPY pnpm-lock.yaml /build/apps/web/pnpm-lock.yaml
 COPY apps/web/index.html apps/web/vite.config.ts apps/web/tsconfig*.json /build/apps/web/

@@ -4,9 +4,9 @@ WORKDIR /app
 RUN useradd --system --uid 10001 --home /app appuser
 ENV NODE_ENV=production PORT=3001 API_HOST=0.0.0.0
 ENV npm_config_manage_package_manager_versions=false
+RUN npm install --global --registry=https://registry.npmmirror.com --allow-scripts=pnpm pnpm@12.4.2
 
 FROM runtime-base AS install
-RUN corepack enable && corepack prepare pnpm@12.4.2 --activate
 COPY apps/api/package.json package.json
 COPY apps/api/prisma/schema.prisma prisma/schema.prisma
 COPY apps/api/prisma/migrations/ prisma/migrations/
@@ -19,6 +19,8 @@ RUN printf '{"name":"questionia-api-image","private":true,"type":"module","depen
        express-session@1.19.0 fast-xml-parser@5.12.1 prisma@6.19.0 \
        pg@8.23.1 reflect-metadata@0.2.2 rxjs@7.8.1 sharp@0.35.6 yauzl@3.4.0 zod@4.6.7 \
        typescript@6.0.3 tsx@4.21.0 @types/node@24.10.0 \
+       @types/connect-pg-simple@7.0.3 @types/express@5.0.3 \
+       @types/express-session@1.19.0 @types/yauzl@3.4.0 \
     && pnpm exec prisma generate --schema prisma/schema.prisma
 
 FROM install AS build
@@ -30,7 +32,6 @@ RUN node -e "const fs = require('node:fs'); const config = JSON.parse(fs.readFil
     && pnpm exec tsc -p tsconfig.container.json
 
 FROM runtime-base AS migrate
-RUN corepack enable && corepack prepare pnpm@12.4.2 --activate
 COPY --from=install /app/node_modules node_modules
 COPY --from=install /app/package.json package.json
 COPY --from=install /app/prisma prisma

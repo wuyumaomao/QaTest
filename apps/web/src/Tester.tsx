@@ -32,17 +32,27 @@ export function Tester() {
   }
 
   const question = detail?.questions[position]
-  const progress = detail ? detail.questions.filter(question => detail.draft[question.id]).length : 0
+  const progress = detail ? detail.questions.filter(question => detail.draft[question.id]?.length === question.requiredChoices).length : 0
   const questionPath = detail && question ? '/questionnaires/' + detail.id + '/questions/' + question.id : ''
+  const selected = question ? detail?.draft[question.id] ?? '' : ''
 
-  async function answer(option: Option) {
+  async function answer(options: Option[]) {
     if (!detail || !question) return
-    setDetail({ ...detail, draft: { ...detail.draft, [question.id]: option } })
+    setDetail({ ...detail, draft: { ...detail.draft, [question.id]: options.join('') } })
     setBusy(true); setError('')
     try {
-      await api(questionPath + '/answer', json('PUT', { option }))
+      await api(questionPath + '/answer', json('PUT', { options }))
     } catch (error) { setDetail(detail); setError(errorMessage(error)) }
     finally { setBusy(false) }
+  }
+
+  function choose(option: Option) {
+    if (question?.requiredChoices === 1) {
+      void answer([option])
+      return
+    }
+    const next = options.filter(letter => letter === option ? !selected.includes(letter) : selected.includes(letter))
+    void answer(next)
   }
 
   function navigate(index: number) { setPosition(index); setImageError(false); setError('') }
@@ -73,10 +83,14 @@ export function Tester() {
         <button className="image-button" type="button" onClick={() => setZoom(true)} aria-label="放大题图">
           <img src={'/api' + questionPath + '/image'} alt={'第 ' + question.position + ' 题的题干及选项图'} onError={() => setImageError(true)} />
         </button>}
-      <fieldset disabled={busy || imageError}><legend>选择一个答案</legend><div className="answer-options">
-        {options.map(option => <label key={option} className={detail.draft[question.id] === option ? 'chosen' : ''}>
-          <input type="radio" name="answer" checked={detail.draft[question.id] === option} onChange={() => void answer(option)} /> {option}
-        </label>)}
+      <fieldset disabled={busy || imageError}><legend>{question.requiredChoices === 2 ? '请选择两个选项' : '选择一个答案'}</legend><div className="answer-options">
+        {options.map(option => {
+          const checked = selected.includes(option)
+          return <label key={option} className={checked ? 'chosen' : ''}>
+            <input type={question.requiredChoices === 2 ? 'checkbox' : 'radio'} name="answer" checked={checked}
+              disabled={question.requiredChoices === 2 && selected.length === 2 && !checked} onChange={() => choose(option)} /> {option}
+          </label>
+        })}
       </div></fieldset>
       {error && <p className="feedback error" role="alert">{error}</p>}
       <div className="question-nav">

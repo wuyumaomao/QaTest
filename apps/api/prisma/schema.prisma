@@ -17,6 +17,12 @@ enum Option {
   B
   C
   D
+  AB
+  AC
+  AD
+  BC
+  BD
+  CD
 }
 
 enum QuestionnaireStatus {

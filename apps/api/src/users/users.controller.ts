@@ -6,7 +6,7 @@ import { AuthService } from '../auth/auth.service.js';
 
 const createAccountSchema = z.object({
   username: z.string().trim().min(1).max(100),
-  password: z.string().min(12).max(256),
+  password: z.string().min(1),
 });
 const resetPasswordSchema = z.object({ password: z.string().min(12).max(256) });
 const updateStatusSchema = z.object({ isActive: z.boolean() });

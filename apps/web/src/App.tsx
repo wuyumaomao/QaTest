@@ -49,7 +49,7 @@ export default function App() {
           <p className="muted">使用管理员分发的账号和密码。</p>
           <form onSubmit={login}>
             <label>账号<input name="username" autoComplete="username" maxLength={100} required /></label>
-            <label>密码<input name="password" type="password" autoComplete="current-password" maxLength={256} required /></label>
+            <label>密码<input name="password" type="password" autoComplete="current-password" required /></label>
             {error && <p className="feedback error" role="alert">{error}</p>}
             <button type="submit" className="primary" disabled={busy}>{busy ? '正在登录…' : '登录'}</button>
           </form>

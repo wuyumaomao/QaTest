@@ -117,7 +117,12 @@ export function Admin() {
           <h2>{reset ? '重置 ' + reset.username + ' 的密码' : '创建测试账号'}</h2>
           <div className="actions form-grid">
             {!reset && <label>账号<input name="username" type="text" maxLength={100} required /></label>}
-            <label>{reset ? '新密码' : '初始密码'}<input name="password" type="password" minLength={12} maxLength={256} placeholder="至少 12 个字符" autoComplete="new-password" required /></label>
+            <label>
+              {reset ? '新密码' : '初始密码'}
+              <input name="password" type="password" autoComplete="new-password" required
+                minLength={reset ? 12 : undefined} maxLength={reset ? 256 : undefined}
+                placeholder={reset ? '至少 12 个字符' : undefined} />
+            </label>
             <button className="primary" disabled={busy}>{reset ? '保存密码' : '创建账号'}</button>
             {reset && <button className="secondary" type="button" onClick={() => setReset(null)}>取消</button>}
           </div>

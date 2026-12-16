@@ -6,13 +6,13 @@ import { AdministratorPolicy } from '../auth/administrator.policy.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import type { AuthenticatedAccount } from '../auth/user.types.js';
 import { maxZipBytes } from './archive.js';
-import { options } from './manifest.js';
+import { distinctOptions, optionSchema, selectionCode } from './answers.js';
 import { QuestionnairesService } from './questionnaires.service.js';
 import { statisticsCsv } from './statistics-report.js';
 
 const assignmentSchema = z.strictObject({ userIds: z.array(z.string().min(1).max(64)).max(1000).transform(ids => [...new Set(ids)]) });
 const statusSchema = z.strictObject({ status: z.enum(['PUBLISHED', 'CLOSED']) });
-const answerSchema = z.strictObject({ option: z.enum(options) });
+const answerSchema = z.union([z.strictObject({ option: optionSchema }), z.strictObject({ options: distinctOptions })]);
 const reportSchema = z.strictObject({ questionnaireIds: z.array(z.string().min(1).max(64)).min(1)
   .transform(ids => [...new Set(ids)]) });
 type ReportRequest = z.infer<typeof reportSchema>;
@@ -83,7 +83,8 @@ export class AssignedQuestionnairesController {
   @Put(':id/questions/:questionId/answer')
   save(@CurrentUser() user: AuthenticatedAccount, @Param('id') id: string, @Param('questionId') questionId: string,
     @Body({ schema: answerSchema }) body: z.infer<typeof answerSchema>) {
-    return this.service.saveAnswer(id, user.id, questionId, body.option);
+    const option = 'option' in body ? body.option : body.options.length ? selectionCode(body.options) : null;
+    return this.service.saveAnswer(id, user.id, questionId, option);
   }
 
   @Post(':id/submit')
