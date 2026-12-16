@@ -8,10 +8,14 @@ import type { AuthenticatedAccount } from '../auth/user.types.js';
 import { maxZipBytes } from './archive.js';
 import { options } from './manifest.js';
 import { QuestionnairesService } from './questionnaires.service.js';
+import { statisticsCsv } from './statistics-report.js';
 
 const assignmentSchema = z.strictObject({ userIds: z.array(z.string().min(1).max(64)).max(1000).transform(ids => [...new Set(ids)]) });
 const statusSchema = z.strictObject({ status: z.enum(['PUBLISHED', 'CLOSED']) });
 const answerSchema = z.strictObject({ option: z.enum(options) });
+const reportSchema = z.strictObject({ questionnaireIds: z.array(z.string().min(1).max(64)).min(1)
+  .transform(ids => [...new Set(ids)]) });
+type ReportRequest = z.infer<typeof reportSchema>;
 
 @Controller('api/admin/questionnaires')
 @Can(AdministratorPolicy, 'manage')
@@ -40,6 +44,21 @@ export class AdminQuestionnairesController {
 
   @Get(':id/statistics')
   statistics(@Param('id') id: string) { return this.service.statistics(id); }
+
+  @Post('statistics/report')
+  @HttpCode(200)
+  report(@Body({ schema: reportSchema }) body: ReportRequest) {
+    return this.service.statisticsReport(body.questionnaireIds);
+  }
+
+  @Post('statistics/export')
+  @HttpCode(200)
+  async export(@Body({ schema: reportSchema }) body: ReportRequest) {
+    const report = await this.service.statisticsReport(body.questionnaireIds);
+    return new StreamableFile(Buffer.from(statisticsCsv(report), 'utf8'), {
+      type: 'text/csv; charset=utf-8', disposition: 'attachment; filename="questionnaire-statistics.csv"',
+    });
+  }
 }
 
 @Controller('api/questionnaires')

@@ -5,6 +5,7 @@ import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promise
 import { extname, join, resolve } from 'node:path';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { readArchive } from './archive.js';
+import { buildStatisticsReport, type QuestionnaireStatistics, type QuestionCounts } from './statistics-report.js';
 
 @Injectable()
 export class QuestionnairesService implements OnModuleInit {
@@ -174,19 +175,40 @@ export class QuestionnairesService implements OnModuleInit {
   }
 
   async statistics(id: string) {
-    const questionnaire = await this.db.questionnaire.findUnique({ where: { id }, select: { id: true, title: true } });
-    if (!questionnaire) throw new NotFoundException('问卷不存在');
-    const rows = await this.db.$queryRaw<{ position: number; correct: number; incorrect: number }[]>`
-      SELECT q.position,
+    const [questionnaire] = await this.readStatistics([id]);
+    return questionnaire;
+  }
+
+  async statisticsReport(ids: string[]) {
+    return buildStatisticsReport(await this.readStatistics(ids));
+  }
+
+  private async readStatistics(ids: string[]) {
+    const rows = await this.db.$queryRaw<(Omit<QuestionCounts, 'position'> & { id: string; title: string; position: number | null })[]>`
+      SELECT bank.id, bank.title, q.position,
         count(*) FILTER (WHERE a."selectedOption" = q."correctOption" AND assigned."userId" IS NOT NULL)::int AS correct,
         count(*) FILTER (WHERE a."selectedOption" <> q."correctOption" AND assigned."userId" IS NOT NULL)::int AS incorrect
-      FROM "Question" q
+      FROM "Questionnaire" bank
+      LEFT JOIN "Question" q ON q."questionnaireId" = bank.id
       LEFT JOIN "Answer" a ON a."questionId" = q.id
       LEFT JOIN "Submission" s ON s.id = a."submissionId"
       LEFT JOIN "Assignment" assigned ON assigned."questionnaireId" = q."questionnaireId" AND assigned."userId" = s."userId"
-      WHERE q."questionnaireId" = ${id}
-      GROUP BY q.position ORDER BY q.position
+      WHERE bank.id IN (${Prisma.join(ids)})
+      GROUP BY bank.id, bank.title, q.position ORDER BY bank.id, q.position
     `;
-    return { ...questionnaire, rows };
+    const byId = new Map<string, QuestionnaireStatistics>();
+    for (const { id, title, position, correct, incorrect } of rows) {
+      let item = byId.get(id);
+      if (!item) {
+        item = { id, title, rows: [] };
+        byId.set(id, item);
+      }
+      if (position !== null) item.rows.push({ position, correct, incorrect });
+    }
+    return ids.map(id => {
+      const result = byId.get(id);
+      if (!result) throw new NotFoundException('问卷不存在');
+      return result;
+    });
   }
 }

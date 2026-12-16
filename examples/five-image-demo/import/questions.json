@@ -1,0 +1,9 @@
+{
+  "title": "五图示例：找出相同的图形",
+  "questions": [
+    {
+      "image": "images/01.png",
+      "answer": "C"
+    }
+  ]
+}

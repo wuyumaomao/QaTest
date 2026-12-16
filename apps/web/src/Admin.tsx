@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, errorMessage, json, statusLabel, type Managed, type Statistics, type Tester } from './api'
+import { api, errorMessage, json, statusLabel, type Managed, type Tester } from './api'
+import { StatisticsPanel } from './StatisticsPanel'
 
 type Tab = 'questionnaires' | 'users' | 'statistics'
 
@@ -10,7 +11,6 @@ export function Admin() {
   const [file, setFile] = useState<File | null>(null)
   const [assignment, setAssignment] = useState<{ id: string; title: string; userIds: string[] } | null>(null)
   const [reset, setReset] = useState<Tester | null>(null)
-  const [statistics, setStatistics] = useState<Statistics | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(true)
@@ -68,11 +68,6 @@ export function Admin() {
       }
       form.reset(); await load()
     }, reset ? '密码已重置' : '测试账号已创建')
-  }
-
-  async function viewStats(id: string) {
-    setStatistics(null)
-    if (id) await perform(async () => setStatistics(await api<Statistics>('/admin/questionnaires/' + id + '/statistics')))
   }
 
   return <section className="workspace">
@@ -135,13 +130,7 @@ export function Admin() {
           {testers.length === 0 && <tr><td colSpan={3} className="empty">还没有测试账号</td></tr>}
         </tbody></table></div>
       </>}
-      {tab === 'statistics' && <>
-        <h1>结果统计</h1>
-        <div className="panel compact"><label>选择问卷<select value={statistics?.id ?? ''} disabled={busy} onChange={event => void viewStats(event.target.value)}><option value="">请选择</option>{questionnaires.map(item => <option value={item.id} key={item.id}>{item.title}</option>)}</select></label></div>
-        {statistics && <div className="panel table-wrap"><table><thead><tr><th>题目</th><th>答对人数</th><th>答错人数</th></tr></thead><tbody>
-          {statistics.rows.map(row => <tr key={row.position}><th scope="row">第 {row.position} 题</th><td>{row.correct}</td><td>{row.incorrect}</td></tr>)}
-        </tbody></table></div>}
-      </>}
+      {tab === 'statistics' && <StatisticsPanel questionnaires={questionnaires} loading={busy} />}
     </div>
   </section>
 }
