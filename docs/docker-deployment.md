@@ -8,7 +8,8 @@
 
 1. 复制 `.env.production.example` 为 `.env.production`。设置长随机 `POSTGRES_PASSWORD` 和 `SESSION_SECRET`，把 `DATABASE_URL` 中的密码同步为数据库密码，并将 `PUBLIC_ORIGIN` 改成实际的 HTTPS 域名。修改 `WEB_BIND` 和 `WEB_PORT` 以匹配服务器的 HTTPS 反向代理。不要把含真实密码的 `.env.production` 提交到代码仓库。
 2. 在 DNS 中把域名指向服务器，并配置 HTTPS 反向代理，将站点流量转发到 `127.0.0.1:8080`（或所配置的端口）。Compose 中的 Nginx 提供网页并代理 `/api/`。
-3. 构建并启动服务。首次启动会等待 PostgreSQL 健康检查，再执行数据库迁移，最后启动 API 和网页服务。
+3. 如果暂时只用公网 IP 做 HTTP 自测，设置 `PUBLIC_ORIGIN=http://<公网IP>`、`ALLOW_INSECURE_HTTP=true` 和 `WEB_BIND=0.0.0.0`，并在云安全组开放 `WEB_PORT`。此模式会通过未加密 HTTP 传输登录信息，只用于短期自测。正式使用应配置 HTTPS，并改回 `ALLOW_INSECURE_HTTP=false`、`WEB_BIND=127.0.0.1`。
+4. 构建并启动服务。首次启动会等待 PostgreSQL 健康检查，再执行数据库迁移，最后启动 API 和网页服务。
 
 ~~~sh
 docker compose --env-file .env.production -f compose.prod.yaml build

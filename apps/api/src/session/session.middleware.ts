@@ -10,8 +10,11 @@ export function configureSession(app: INestApplication) {
   const secret = process.env.SESSION_SECRET;
   const database = process.env.DATABASE_URL;
   const origin = process.env.PUBLIC_ORIGIN;
-  if (!database || (production && (!secret || secret.length < 32 || !origin?.startsWith('https://')))) {
-    throw new Error('配置 DATABASE_URL。生产环境还需配置至少 32 字符的 SESSION_SECRET 以及 HTTPS PUBLIC_ORIGIN。');
+  const insecureHttpAllowed = process.env.ALLOW_INSECURE_HTTP === 'true';
+  const secureOrigin = origin?.startsWith('https://') === true;
+  const allowedHttpOrigin = insecureHttpAllowed && origin?.startsWith('http://') === true;
+  if (!database || (production && (!secret || secret.length < 32 || (!secureOrigin && !allowedHttpOrigin)))) {
+    throw new Error('配置 DATABASE_URL。生产环境需要至少 32 字符的 SESSION_SECRET 和 HTTPS PUBLIC_ORIGIN。临时 HTTP 测试需显式设置 ALLOW_INSECURE_HTTP=true。');
   }
   const store = new PostgresSessionStore({ conString: database });
   if (production) app.getHttpAdapter().getInstance().set('trust proxy', 'loopback');
@@ -35,7 +38,7 @@ export function configureSession(app: INestApplication) {
       saveUninitialized: false,
       cookie: {
         httpOnly: true,
-        secure: production,
+        secure: production && secureOrigin,
         sameSite: 'lax',
         maxAge: 7 * 24 * 60 * 60 * 1000,
       },

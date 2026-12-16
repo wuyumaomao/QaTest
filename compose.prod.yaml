@@ -47,6 +47,7 @@ services:
       API_HOST: 0.0.0.0
       TRUST_PROXY: loopback,linklocal,uniquelocal,172.16.0.0/12
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN in .env.production}
+      ALLOW_INSECURE_HTTP: ${ALLOW_INSECURE_HTTP:-false}
       SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env.production}
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env.production}
       QUESTION_IMAGE_DIR: /var/lib/questionia/images
