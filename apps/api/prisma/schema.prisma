@@ -1,0 +1,122 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  TESTER
+}
+
+enum Option {
+  A
+  B
+  C
+  D
+}
+
+enum QuestionnaireStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+}
+
+model User {
+  id           String       @id @default(cuid())
+  username     String       @unique
+  passwordHash String
+  role         Role         @default(TESTER)
+  isActive     Boolean      @default(true)
+  createdAt    DateTime     @default(now()) @db.Timestamptz(3)
+  assignments  Assignment[]
+  submissions  Submission[]
+}
+
+model Session {
+  sid    String   @id @map("sid")
+  sess   Json     @map("sess")
+  expire DateTime @db.Timestamp(6) @map("expire")
+
+  @@index([expire])
+  @@map("session")
+}
+
+model Questionnaire {
+  id          String              @id @default(cuid())
+  title       String
+  status      QuestionnaireStatus @default(DRAFT)
+  createdAt   DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime            @updatedAt @db.Timestamptz(3)
+  questions   Question[]
+  assignments Assignment[]
+  submissions Submission[]
+}
+
+model Question {
+  id              String        @id @default(cuid())
+  questionnaireId String
+  position        Int
+  imagePath       String
+  correctOption   Option
+  questionnaire   Questionnaire @relation(fields: [questionnaireId], references: [id], onDelete: Cascade)
+  answers         Answer[]
+  draftAnswers    DraftAnswer[]
+
+  @@unique([questionnaireId, position])
+  @@unique([id, questionnaireId])
+  @@index([questionnaireId, position])
+}
+
+model Assignment {
+  userId          String
+  questionnaireId String
+  assignedAt      DateTime      @default(now()) @db.Timestamptz(3)
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  questionnaire   Questionnaire @relation(fields: [questionnaireId], references: [id], onDelete: Cascade)
+  draftAnswers    DraftAnswer[]
+
+  @@id([userId, questionnaireId])
+  @@index([questionnaireId, userId])
+}
+
+model DraftAnswer {
+  userId          String
+  questionnaireId String
+  questionId      String
+  selectedOption  Option
+  assignment      Assignment @relation(fields: [userId, questionnaireId], references: [userId, questionnaireId], onDelete: Cascade)
+  question        Question   @relation(fields: [questionId, questionnaireId], references: [id, questionnaireId], onDelete: Cascade)
+
+  @@id([userId, questionId])
+  @@index([questionnaireId, questionId])
+}
+
+model Submission {
+  id              String        @id @default(cuid())
+  userId          String
+  questionnaireId String
+  submittedAt     DateTime      @default(now()) @db.Timestamptz(3)
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  questionnaire   Questionnaire @relation(fields: [questionnaireId], references: [id], onDelete: Cascade)
+  answers         Answer[]
+
+  @@unique([userId, questionnaireId])
+  @@unique([id, questionnaireId])
+  @@index([questionnaireId, submittedAt])
+}
+
+model Answer {
+  submissionId    String
+  questionId      String
+  questionnaireId String
+  selectedOption  Option
+  submission      Submission @relation(fields: [submissionId, questionnaireId], references: [id, questionnaireId], onDelete: Cascade)
+  question        Question   @relation(fields: [questionId, questionnaireId], references: [id, questionnaireId], onDelete: Cascade)
+
+  @@id([submissionId, questionId])
+  @@index([questionId, selectedOption])
+}

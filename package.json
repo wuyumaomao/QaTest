@@ -1,0 +1,14 @@
+{
+  "name": "questionia",
+  "private": true,
+  "packageManager": "pnpm@12.4.2",
+  "scripts": {
+    "dev": "concurrently -k -n web,api -c cyan,green \"pnpm --filter web dev\" \"pnpm --filter api start:dev\"",
+    "build": "pnpm --filter web build && pnpm --filter api build",
+    "lint": "pnpm --filter web lint && pnpm --filter api lint"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "concurrently": "^9.2.1"
+  }
+}

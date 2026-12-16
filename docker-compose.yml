@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: questionia
+      POSTGRES_PASSWORD: questionia-dev
+      POSTGRES_DB: questionia
+    ports:
+      - "127.0.0.1:5437:5432"
+    volumes:
+      - questionia-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U questionia -d questionia"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  questionia-postgres:
