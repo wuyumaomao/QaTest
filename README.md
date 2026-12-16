@@ -1,5 +1,7 @@
 # 图片问卷
 
+系统结构与数据流见[实现说明](docs/implementation.md)。从 FastAPI 转到 NestJS 可看[FastAPI 项目对照说明](docs/fastapi-to-nestjs.md)。
+
 管理员创建测试账号，导入并分配图片问卷，发布后可在结果统计页查看每题答对、答错人数。测试人员一次看一张含 A、B、C、D 的题图，必答所有题目。系统只统计每人每份问卷最近一次完整提交。
 
 ## Windows 本地启动
@@ -13,6 +15,15 @@ Copy-Item apps/api/.env.example apps/api/.env
 pnpm --filter api db:deploy
 pnpm --filter api db:generate
 pnpm build
+~~~
+
+也可以用 Docker Compose 启动完整应用栈：项目会分别构建 React/Nginx 前端、NestJS API 和数据库迁移镜像，PostgreSQL 与题图使用持久化卷。服务器部署步骤见 [Docker 部署](docs/docker-deployment.md)。本地数据库运行在根目录的开发环境文件和独立 Compose 项目中。
+
+~~~powershell
+Copy-Item .env.production.example .env.production
+# 编辑 .env.production 设置本机测试密码与 PUBLIC_ORIGIN
+docker compose --env-file .env.production -p questionia-imagetest -f compose.prod.yaml build
+docker compose --env-file .env.production -p questionia-imagetest -f compose.prod.yaml up -d --wait
 ~~~
 
 首次启动时创建管理员。把用户名和密码设为你自己的值，密码至少 12 个字符。密码写入环境变量后可执行以下命令。

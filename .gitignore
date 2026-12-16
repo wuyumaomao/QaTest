@@ -4,6 +4,9 @@ coverage
 .env
 .env.*
 !.env.example
+!.env.development.example
+!.env.local.example
+!.env.production.example
 data/
 uploads/
 .DS_Store
